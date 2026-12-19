@@ -1,0 +1,85 @@
+# Shai (Shell AI)
+
+Press `?` at an empty prompt, say what you want, and get a command.
+
+Shai is a spiritual successor to [Atuin AI](https://github.com/atuinsh/atuin-ai). There's no server
+to host and no API key to set: it asks the agent CLIs you're already signed in to. Claude Code comes
+first, and others step in when it can't answer.
+
+## Install
+
+Needs zsh and Rust.
+
+```sh
+cargo install --locked --path .
+```
+
+Then at the end of `~/.zshrc`, after `atuin init zsh`, which may bind `?` too:
+
+```sh
+eval "$(shai init zsh)"
+```
+
+`shai doctor` checks which agents answer.
+
+## Use
+
+| Key | |
+| --- | --- |
+| `?` | ask, at an empty prompt; anywhere else it types a `?` |
+| Enter | run the suggested command |
+| Tab | put it on the prompt to edit |
+| type, then Enter | refine it, or ask something else |
+| Esc, Ctrl-C | cancel |
+
+Enter doesn't run a command that looks destructive. It goes on the prompt, for you to check and run.
+That check is a safety net and can miss things, so read commands before you run them.
+
+`shai ask how do I ...` works without the widget: the command goes to stdout, the rest to stderr.
+
+## Agents
+
+| Name | Runs | Can't change files because |
+| --- | --- | --- |
+| `claude` | Claude Code, Haiku | it gets no tools |
+| `agy` | Antigravity CLI | plan mode, sandboxed |
+| `codex` | Codex CLI | read-only sandbox |
+
+They're tried in that order. If one is missing, fails, hits its limit or takes too long, the next one
+is asked, and shai shows why. An agent that failed is tried last for the next five minutes.
+
+## Settings
+
+`~/.config/shai/config.toml`. These are the defaults:
+
+```toml
+agents = ["claude", "agy", "codex"]
+timeout_secs = 30           # per agent
+cooldown_secs = 300         # how long an agent that failed is tried last
+send_cwd = true
+send_last_command = false   # lets you ask "why did that fail?"; command lines can hold secrets
+```
+
+Agents also get your OS, and which of a few common tools are installed.
+
+Choose a model, or add any other CLI. `{prompt}` is replaced by the prompt; without it, the prompt
+goes to stdin:
+
+```toml
+agents = ["claude", "agy", "codex", "local"]
+
+[agent.claude]
+model = "sonnet"
+
+[agent.local]
+command = ["ollama", "run", "llama3.2"]
+```
+
+A custom agent runs with whatever permissions its command gives it, so use its read-only mode.
+
+## Development
+
+```sh
+cargo test
+cargo build --release && tests/widget.sh   # drives a real zsh in tmux, with fake agents
+```

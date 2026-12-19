@@ -1,0 +1,41 @@
+# Press ? at an empty prompt to ask for a command.
+#
+# The self- prefix makes bracketed-paste-magic treat this widget like self-insert during a paste.
+self-shai-ask() {
+    local last_exit=$?
+    # Only at an empty primary prompt: not mid-command, in a PS2 continuation, or in vared/select.
+    if [[ -n $BUFFER || $CONTEXT != start ]]; then
+        zle self-insert
+        return
+    fi
+
+    # shai draws on the terminal itself. Its stdout is an action on the first line, then the command.
+    local out
+    out=$(SHAI_LAST_EXIT=$last_exit SHAI_LAST_COMMAND=${history[$((HISTCMD - 1))]-} \
+        command shai ask --hook </dev/tty)
+
+    case $out in
+        run$'\n'*)
+            BUFFER=${out#*$'\n'}
+            CURSOR=$#BUFFER
+            zle reset-prompt
+            zle accept-line
+            ;;
+        edit$'\n'*)
+            BUFFER=${out#*$'\n'}
+            CURSOR=$#BUFFER
+            zle reset-prompt
+            ;;
+        keep)
+            # An answer was left on screen: start a new prompt below it.
+            zle -I
+            ;;
+        *)
+            zle reset-prompt
+            ;;
+    esac
+}
+
+zle -N self-shai-ask
+bindkey -M emacs '?' self-shai-ask
+bindkey -M viins '?' self-shai-ask
