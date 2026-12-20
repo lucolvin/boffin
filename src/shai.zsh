@@ -26,9 +26,11 @@ self-shai-ask() {
             CURSOR=$#BUFFER
             zle reset-prompt
             ;;
-        keep)
-            # An answer was left on screen: start a new prompt below it.
+        keep|keep$'\n'*)
+            # Something was left on screen: start a new prompt below it, with any command on it.
             zle -I
+            [[ $out == keep ]] || BUFFER=${out#*$'\n'}
+            CURSOR=$#BUFFER
             ;;
         *)
             zle reset-prompt

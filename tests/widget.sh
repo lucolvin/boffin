@@ -17,7 +17,15 @@ cat >"$dir/.zshrc" <<'E'
 PROMPT=$'top-line\n$ '
 eval "$(shai init zsh)"
 E
-cat >"$dir/config/shai/config.toml" <<E
+configure() { cat >"$dir/config/shai/config.toml"; }
+cat >"$dir/bin/claude" <<'E'
+#!/bin/sh
+cat >/dev/null
+echo '{"type":"result","is_error":false,"result":"<command>pwd</command>"}'
+E
+sed 's/pwd/ls/' "$dir/bin/claude" >"$dir/bin/codex"
+chmod +x "$dir/bin/claude" "$dir/bin/codex"
+custom_config() { configure <<E
 agents = ["broken", "fake"]
 send_last_command = true
 [agent.broken]
@@ -25,6 +33,7 @@ command = ["sh", "-c", "echo 'Error: no quota' >&2; exit 1"]
 [agent.fake]
 command = ["$dir/bin/fake"]
 E
+}
 cat >"$dir/bin/fake" <<E
 #!/bin/sh
 cat >"$dir/prompt"
@@ -51,14 +60,41 @@ await() { for _ in $(seq 200); do shows "$1" && return; sleep 0.05; done; return
 gone() { for _ in $(seq 200); do hides "$1" && return; sleep 0.05; done; return 1; }
 keys() { tm send-keys -t t "$@"; }
 type_() { tm send-keys -t t -l -- "$1"; }
-fresh() { keys C-c; keys C-l; gone 'mark|hi-|row-|reasons'; await '^\$ *$'; }
+fresh() { keys C-c; keys C-l; gone 'mark|hi-|row-|reasons|at an empty prompt|Nothing was'; await '^\$ *$'; }
 ask() { keys '?'; await 'ask for a command' && type_ "$1" && await "$1" && keys Enter; }
 
-env -u TMUX ZDOTDIR="$dir" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" \
-    PATH="$dir/bin:$PATH" tmux -L "shai-test-$$" -f /dev/null \
+env -u TMUX HOME="$dir" ZDOTDIR="$dir" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" \
+    PATH="$dir/bin:/usr/bin:/bin" "$(command -v tmux)" -L "shai-test-$$" -f /dev/null \
     new-session -d -s t -x 80 -y 20 /bin/zsh
 tm set -g escape-time 0
 await '^\$ *$' || { bad "shell starts"; exit 1; }
+
+keys "?"
+check "before setup, ? says so" await "not set up yet"
+check "and offers to run it" await "^\\$ shai setup$"
+keys Enter
+check "setup lists the agents, selected" eval \
+    'await "❯ ◉ 1  claude" && shows "◉ 2  codex" && shows "space select"'
+keys Space; await '❯ ◯    claude'; keys Down; await '❯ ◉ 1  codex'; keys Space
+await '❯ ◯    codex'; keys Enter
+check "setup wants at least one agent" await 'select at least one'
+keys Space; await '❯ ◉ 1  codex'; keys Up; await '❯ ◯    claude'; keys Space
+await '❯ ◉ 1  claude'; keys S-Down
+check "setup reorders them" eval 'await "❯ ◉ 2  claude" && shows "◉ 1  codex"'
+keys Enter; await 'at an empty prompt to ask'
+check "setup saves the order" \
+    grep -qx 'agents = \["codex", "claude"\]' "$dir/config/shai/config.toml"
+check "the list is erased" hides 'space select|◉'
+check "setup sees the widget is loaded" shows "zshrc loads shai"
+fresh
+sed -i.bak 's/^agents = .*/agents = ["codex"]/' "$dir/config/shai/config.toml"
+type_ 'shai setup'; keys Enter
+check "setup again keeps the selection" eval 'await "❯ ◉ 1  codex" && shows "◯    claude"'
+keys Space; keys Escape
+check "esc leaves the config alone" eval \
+    'await "Nothing was changed" && grep -qx "agents = \[\"codex\"\]" "$dir/config/shai/config.toml"'
+custom_config
+fresh
 
 ask 'say hello'
 check "suggests a command" await 'enter run'
@@ -117,6 +153,31 @@ check "a long answer is cut to the screen" shows 'row-60'
 keys Enter; gone 'enter done'
 check "a long answer is kept in full" \
     test "$(tm capture-pane -p -S - -t t | grep -c '^  row-\|^row-')" -ge 60
+
+top() { tm capture-pane -e -p -t t | grep '╭'; }
+moves() { local was; was=$(top); for _ in $(seq "$1"); do [ "$(top)" != "$was" ] && return; sleep 0.05; done; return 1; }
+keys '?'
+check "the prompt is in a box" eval 'await "ask for a command" && shows "^╭─+╮$" && shows "^│ ✦ +│$"'
+check "its border moves" moves 100
+type_ 'x'
+check "typing goes in the box" await '^│ ✦ x +│$'
+check "and it keeps moving" moves 100
+keys Escape; await '^\$ *$'
+check "the box is erased" hides '[╭│╰]'
+
+fresh
+sed -i.bak '1s/^/animations = false\n/' "$dir/config/shai/config.toml"
+grep -q '^animations' "$dir/config/shai/config.toml" || bad "animations setting written"
+keys '?'; await 'ask for a command'
+check "animations = false keeps it still" eval '! moves 8'
+keys Escape; await '^\$ *$'
+
+log() { XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" "$dir/bin/shai" "$@"; }
+for did in 'say hello  ran' 'say hello  put on prompt' 'say hello  refined' 'louder  ran' \
+    'delete it  put on prompt' 'why  answered' 'say hello  cancelled'; do
+    check "history has: $did" eval 'log history | grep -q "$did · fake"'
+done
+check "usage counts the agent that failed" eval 'log usage | grep -qE "^ *broken .* 0 +1 "'
 
 echo
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

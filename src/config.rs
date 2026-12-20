@@ -6,6 +6,9 @@ use std::{env, fs, io};
 
 use serde::Deserialize;
 
+/// The error before the first `shai setup`.
+pub const NOT_SET_UP: &str = "not set up yet. Run `shai setup`";
+
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -18,6 +21,10 @@ pub struct Config {
     pub send_cwd: bool,
     /// Off by default: a command line can contain secrets.
     pub send_last_command: bool,
+    /// Keep the log behind `shai history` and `shai usage`.
+    pub save_history: bool,
+    /// Let the prompt move.
+    pub animations: bool,
     /// Per-agent settings, by name.
     pub agent: HashMap<String, AgentConfig>,
 }
@@ -39,6 +46,8 @@ impl Default for Config {
             cooldown_secs: 300,
             send_cwd: true,
             send_last_command: false,
+            save_history: true,
+            animations: true,
             agent: HashMap::new(),
         }
     }
@@ -49,12 +58,12 @@ impl Config {
         let path = path();
         match fs::read_to_string(&path) {
             Ok(text) => Self::parse(&text).map_err(|e| format!("{}: {e}", path.display())),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(NOT_SET_UP.into()),
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
     }
 
-    fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         if config.agents.is_empty() {
             return Err("`agents` is empty".into());
@@ -75,11 +84,16 @@ impl Config {
                 Some(argv) if argv.is_empty() => {
                     return Err(format!("agent {name:?} has an empty `command`"));
                 }
-                None if !crate::agent::BUILT_IN.contains(&name.as_str()) => {
+                None if !crate::agent::is_built_in(name) => {
                     return Err(format!(
                         "agent {name:?} isn't built in ({}); give it a `command` under [agent.{name}]",
-                        crate::agent::BUILT_IN.join(", ")
+                        crate::agent::BUILT_IN.map(|(n, _)| n).join(", ")
                     ));
+                }
+                None if name == "ollama"
+                    && config.agent.get(name).is_none_or(|a| a.model.is_none()) =>
+                {
+                    return Err("ollama needs a `model` under [agent.ollama]".into());
                 }
                 _ => {}
             }

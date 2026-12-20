@@ -9,9 +9,31 @@ use std::time::{Duration, Instant, SystemTime};
 use std::{env, fs};
 
 use crate::config::{self, AgentConfig, Config};
+use crate::output::{self, Output};
 use crate::reply::Reply;
 
-pub const BUILT_IN: [&str; 3] = ["claude", "agy", "codex"];
+pub use crate::output::Spend;
+
+/// The agents shai knows how to run, in the order setup suggests: command and product name.
+///
+/// To be here, a CLI needs a way to answer once without being able to change anything.
+pub const BUILT_IN: [(&str, &str); 10] = [
+    ("claude", "Claude Code"),
+    ("agy", "Antigravity CLI"),
+    ("codex", "Codex CLI"),
+    ("gemini", "Gemini CLI"),
+    ("copilot", "GitHub Copilot CLI"),
+    ("cursor-agent", "Cursor CLI"),
+    ("grok", "Grok Build"),
+    ("qwen", "Qwen Code"),
+    ("droid", "Factory Droid"),
+    // Last: free and private, but slow, and only as good as the model.
+    ("ollama", "Ollama"),
+];
+
+pub fn is_built_in(name: &str) -> bool {
+    BUILT_IN.iter().any(|(n, _)| *n == name)
+}
 
 const SYSTEM: &str = "\
 You help someone at a shell prompt. They ask for something; you reply with the command that does \
@@ -37,6 +59,9 @@ pub type Turn = (String, Reply);
 pub struct Answer {
     pub agent: String,
     pub reply: Reply,
+    pub spend: Spend,
+    /// How long `agent` took.
+    pub secs: f64,
     /// The agents that failed first, and why.
     pub failed: Vec<(String, String)>,
 }
@@ -59,21 +84,20 @@ pub fn ask(
     let mut failed = Vec::new();
     for name in order(config) {
         trying(&name);
-        let settings = config.agent.get(&name).cloned().unwrap_or_default();
-        let timeout = Duration::from_secs(config.timeout_secs);
-        let result = invocation(&name, &settings, config.send_cwd, &prompt)
-            .run(timeout, cancel)
-            .and_then(|out| extract(&name, &settings, &out))
-            .and_then(|text| Reply::parse(&text).ok_or_else(|| "empty reply".to_owned()));
+        let started = Instant::now();
+        let result = ask_one(config, &name, &prompt, cancel);
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
         match result {
-            Ok(reply) => {
+            Ok((reply, spend)) => {
                 let _ = fs::remove_file(cooldown_file(&name));
+                let secs = started.elapsed().as_secs_f64();
                 return Ok(Answer {
                     agent: name,
                     reply,
+                    spend,
+                    secs,
                     failed,
                 });
             }
@@ -84,6 +108,20 @@ pub fn ask(
         }
     }
     Err(Error::Failed(failed))
+}
+
+fn ask_one(
+    config: &Config,
+    name: &str,
+    prompt: &str,
+    cancel: &AtomicBool,
+) -> Result<(Reply, Spend), String> {
+    let settings = config.agent.get(name).cloned().unwrap_or_default();
+    let timeout = Duration::from_secs(config.timeout_secs);
+    let out = invocation(name, &settings, config.send_cwd, prompt).run(timeout, cancel)?;
+    let (text, spend) = output::read(&out, settings.command.is_some())?;
+    let reply = Reply::parse(&text).ok_or("empty reply")?;
+    Ok((reply, spend))
 }
 
 fn cooldown_file(name: &str) -> std::path::PathBuf {
@@ -175,96 +213,92 @@ fn invocation(name: &str, settings: &AgentConfig, send_cwd: bool, prompt: &str) 
         };
     }
     let model = settings.model.as_deref();
+    let model_args: Vec<&str> = model.iter().flat_map(|m| ["--model", *m]).collect();
+    // Each one answers once, and can't change anything while it does.
     let mut argv: Vec<&str>;
-    let stdin;
+    let mut stdin = String::new();
     match name {
         "claude" => {
             // --safe-mode leaves out hooks, plugins, MCP servers and CLAUDE.md files, which are
             // slow to load and no use here; unlike --bare it still uses the subscription login.
-            argv = vec![
-                "claude",
-                "-p",
-                "--safe-mode",
-                "--no-session-persistence",
-                "--output-format",
-                "json",
-                "--effort",
-                "low",
-                "--model",
-                model.unwrap_or("haiku"),
-                "--tools",
-                "",
-                "--system-prompt",
-                SYSTEM,
-            ];
-            stdin = prompt.to_owned();
+            argv = words("claude -p --safe-mode --no-session-persistence --output-format json");
+            argv.extend(["--effort", "low", "--model", model.unwrap_or("haiku")]);
+            argv.extend(["--tools", "", "--system-prompt", SYSTEM]);
+            prompt.clone_into(&mut stdin);
+        }
+        "agy" => {
+            // plan is its read-only mode. A shared server started from here would be killed along
+            // with our process group, under any other session that had attached to it.
+            argv = words("agy --no-server --mode plan --sandbox --effort low --output-format json");
+            argv.extend(&model_args);
+            argv.extend(["-p", &full]);
         }
         "codex" => {
             // Without the user's config there are no MCP servers to start, or to act through.
-            argv = vec![
-                "codex",
-                "exec",
-                "--ignore-user-config",
-                "--skip-git-repo-check",
-                "--ephemeral",
-                "--sandbox",
-                "read-only",
-                "-c",
-                "model_reasoning_effort=low",
-            ];
-            argv.extend(model.iter().flat_map(|m| ["--model", m]));
+            argv = words("codex exec --ignore-user-config --skip-git-repo-check --ephemeral");
+            argv.extend(words(
+                "--sandbox read-only -c model_reasoning_effort=low --json",
+            ));
+            argv.extend(&model_args);
             argv.push("-");
-            stdin = full;
+            full.clone_into(&mut stdin);
         }
-        "agy" => {
-            // plan is its read-only mode. A shared server started from here would be killed along with
-            // our process group, under any other session that had attached to it.
-            argv = vec![
-                "agy",
-                "--no-server",
-                "--mode",
-                "plan",
-                "--sandbox",
-                "--effort",
-                "low",
-            ];
-            argv.extend(model.iter().flat_map(|m| ["--model", m]));
+        "gemini" => {
+            argv = words("gemini --skip-trust --approval-mode plan -o text");
+            argv.extend(&model_args);
             argv.extend(["-p", &full]);
-            let argv = argv.into_iter().map(String::from).collect();
-            return Invocation {
-                argv,
-                stdin: String::new(),
-                in_place: false,
-            };
+        }
+        "copilot" => {
+            // An empty list of tools might count as no list, so it gets one that only finds files.
+            argv = words("copilot --silent --no-auto-update --no-ask-user --available-tools=glob");
+            argv.extend(words("--no-custom-instructions --disable-builtin-mcps"));
+            argv.extend(&model_args);
+            argv.extend(["-p", &full]);
+        }
+        "cursor-agent" => {
+            argv = words("cursor-agent -p --mode ask --trust --output-format json");
+            argv.extend(&model_args);
+            argv.push(&full);
+        }
+        "grok" => {
+            argv = words("grok --no-auto-update --tools list_dir --output-format json");
+            argv.extend(&model_args);
+            argv.extend(["-p", &full]);
+        }
+        "qwen" => {
+            argv = words("qwen --approval-mode plan --output-format json");
+            argv.extend(&model_args);
+            argv.extend(["-p", &full]);
+        }
+        "droid" => {
+            // Read-only unless it's given --auto.
+            argv = words("droid exec --output-format json");
+            argv.extend(&model_args);
+            argv.push(&full);
+        }
+        "ollama" => {
+            // Only a model: there are no tools.
+            argv = words("ollama run --hidethinking");
+            argv.push(model.expect("Config::parse requires a model for ollama"));
+            full.clone_into(&mut stdin);
         }
         _ => unreachable!("Config::parse only lets built-in names through without a command"),
     }
-    // Claude is told its working directory whatever the prompt says, and gets confused if the two
-    // differ. In safe mode without tools it loads nothing from there.
-    let in_place = name == "claude" && send_cwd;
     Invocation {
         argv: argv.into_iter().map(String::from).collect(),
         stdin,
-        in_place,
+        // Claude is told its working directory whatever the prompt says, and gets confused if the
+        // two differ. In safe mode without tools it loads nothing from there.
+        in_place: name == "claude" && send_cwd,
     }
 }
 
-/// The reply text in an agent's output.
-fn extract(name: &str, settings: &AgentConfig, out: &str) -> Result<String, String> {
-    if name != "claude" || settings.command.is_some() {
-        return Ok(out.to_owned());
-    }
-    let json: serde_json::Value =
-        serde_json::from_str(out.trim()).map_err(|_| "unreadable output".to_owned())?;
-    let text = json["result"].as_str().unwrap_or_default().to_owned();
-    if json["is_error"].as_bool() == Some(true) {
-        return Err(first_line(&text));
-    }
-    Ok(text)
+fn words(s: &str) -> Vec<&str> {
+    s.split(' ').collect()
 }
 
 impl Invocation {
-    fn run(&self, timeout: Duration, cancel: &AtomicBool) -> Result<String, String> {
+    fn run(&self, timeout: Duration, cancel: &AtomicBool) -> Result<Output, String> {
         // A directory of our own, so agents don't load project settings or instructions from
         // wherever the user happens to be.
         let dir = config::state_dir();
@@ -322,22 +356,7 @@ impl Invocation {
         kill_group(child.id());
         let out = stdout.join().unwrap_or_default();
         let err = stderr.join().unwrap_or_default();
-        if status.success() {
-            return Ok(out);
-        }
-        // Claude puts its error in the JSON on stdout.
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(out.trim())
-            && let Some(text) = json["result"].as_str().filter(|t| !t.is_empty())
-        {
-            return Err(first_line(text));
-        }
-        let why = err
-            .lines()
-            .chain(out.lines())
-            .find(|l| l.to_lowercase().contains("error"))
-            .or_else(|| err.lines().rev().find(|l| !l.trim().is_empty()))
-            .map(first_line);
-        Err(why.unwrap_or_else(|| status.to_string()))
+        Ok(Output { status, out, err })
     }
 }
 
@@ -359,7 +378,7 @@ fn kill_group(id: u32) {
     unsafe { libc::kill(-(id as libc::pid_t), libc::SIGKILL) };
 }
 
-fn first_line(s: &str) -> String {
+pub fn first_line(s: &str) -> String {
     let line: String = s
         .trim()
         .lines()
@@ -375,94 +394,80 @@ fn first_line(s: &str) -> String {
     }
 }
 
-/// `shai doctor`: asks every agent a trivial question, all at once.
-pub fn doctor(config: &Config) -> bool {
+/// Asks every configured agent a trivial question, all at once. `found` is called for each in
+/// order, with how long it took or what went wrong.
+pub fn probe(config: &Config, mut found: impl FnMut(&str, Result<Duration, String>)) {
     let cancel = AtomicBool::new(false);
     let prompt = prompt(config, &[], "print the working directory");
-    let results: Vec<_> = thread::scope(|s| {
+    thread::scope(|s| {
         let running: Vec<_> = config
             .agents
             .iter()
             .map(|name| {
                 let (prompt, cancel) = (&prompt, &cancel);
-                s.spawn(move || {
-                    let settings = config.agent.get(name).cloned().unwrap_or_default();
+                let asking = s.spawn(move || {
                     let started = Instant::now();
-                    let result = invocation(name, &settings, config.send_cwd, prompt)
-                        .run(Duration::from_secs(config.timeout_secs), cancel)
-                        .and_then(|out| extract(name, &settings, &out))
-                        .and_then(|t| Reply::parse(&t).ok_or_else(|| "empty reply".to_owned()))
-                        .and_then(|r| {
-                            if r.command.is_empty() {
-                                Err(format!("no command in reply: {}", first_line(&r.note)))
-                            } else {
-                                Ok(r.command)
-                            }
-                        });
-                    (name, result, started.elapsed())
-                })
+                    let (reply, _) = ask_one(config, name, prompt, cancel)?;
+                    if reply.command.is_empty() {
+                        return Err(format!("no command in reply: {}", first_line(&reply.note)));
+                    }
+                    Ok(started.elapsed())
+                });
+                (name, asking)
             })
             .collect();
-        running
-            .into_iter()
-            .map(|t| t.join().expect("agent thread panicked"))
-            .collect()
-    });
-    let mut any = false;
-    for (name, result, took) in results {
-        match result {
-            Ok(command) => {
-                any = true;
-                println!("ok    {name:<8} {:.1}s  {command}", took.as_secs_f32());
-            }
-            Err(why) => println!("fail  {name:<8} {why}"),
+        for (name, asking) in running {
+            found(name, asking.join().expect("agent thread panicked"));
         }
-    }
-    any
+    });
+}
+
+/// The most recently changed local model that can chat.
+pub fn ollama_model() -> Option<String> {
+    let list = Invocation {
+        argv: vec!["ollama".into(), "list".into()],
+        stdin: String::new(),
+        in_place: false,
+    };
+    let out = list
+        .run(Duration::from_secs(10), &AtomicBool::new(false))
+        .ok()?;
+    chat_model(&out.out)
+}
+
+/// Picks from the table `ollama list` prints: a header, then a model per line.
+fn chat_model(list: &str) -> Option<String> {
+    list.lines()
+        .skip(1)
+        .filter_map(|l| l.split_whitespace().next())
+        .find(|name| !name.contains("embed"))
+        .map(String::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sh(script: &str) -> Invocation {
-        Invocation {
+    fn run(script: &str, timeout_ms: u64) -> Result<String, String> {
+        let sh = Invocation {
             argv: ["sh", "-c", script].map(String::from).to_vec(),
             stdin: "in".into(),
             in_place: false,
-        }
-    }
-
-    fn run(script: &str, timeout_ms: u64) -> Result<String, String> {
-        sh(script).run(Duration::from_millis(timeout_ms), &AtomicBool::new(false))
+        };
+        let out = sh.run(Duration::from_millis(timeout_ms), &AtomicBool::new(false))?;
+        output::read(&out, true).map(|(text, _)| text)
     }
 
     #[test]
-    fn run_reports_output_and_failures() {
+    fn run_passes_stdin_and_reports_a_missing_program() {
         assert_eq!(run("cat", 5000).unwrap(), "in");
-        assert_eq!(
-            run(
-                "echo warming up >&2; echo Error: no quota >&2; exit 1",
-                5000
-            )
-            .unwrap_err(),
-            "Error: no quota"
-        );
-        assert_eq!(
-            run(r#"echo '{"result":"hit your limit"}'; exit 1"#, 5000).unwrap_err(),
-            "hit your limit"
-        );
         let missing = Invocation {
             argv: vec!["shai-no-such-agent".into()],
             stdin: String::new(),
             in_place: false,
         };
-        assert_eq!(
-            missing
-                .run(Duration::from_secs(5), &AtomicBool::new(false))
-                .unwrap_err(),
-            "not installed"
-        );
+        let result = missing.run(Duration::from_secs(5), &AtomicBool::new(false));
+        assert_eq!(result.err().unwrap(), "not installed");
     }
 
     #[test]
@@ -496,16 +501,27 @@ mod tests {
     }
 
     #[test]
-    fn claude_errors_are_failures_even_with_exit_0() {
-        let none = AgentConfig::default();
-        assert_eq!(
-            extract("claude", &none, r#"{"is_error":true,"result":"nope"}"#).unwrap_err(),
-            "nope"
-        );
-        assert_eq!(
-            extract("claude", &none, r#"{"is_error":false,"result":"yes"}"#).unwrap(),
-            "yes"
-        );
-        assert!(extract("claude", &none, "garbage").is_err());
+    fn every_built_in_gets_the_prompt_and_model() {
+        let settings = AgentConfig {
+            model: Some("some-model".into()),
+            command: None,
+        };
+        for (name, _) in BUILT_IN {
+            let i = invocation(name, &settings, true, "the question");
+            assert_eq!(i.argv[0], name);
+            assert!(i.argv.iter().any(|a| a == "some-model"), "{name}");
+            let given = i.stdin.ends_with("the question");
+            assert!(
+                given || i.argv.last().unwrap().ends_with("the question"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn ollama_list() {
+        let list = "NAME  ID  SIZE  MODIFIED\nnomic-embed-text:latest  a  1 GB  now\nqwen4:8b  b  5 GB  now\n";
+        assert_eq!(chat_model(list).as_deref(), Some("qwen4:8b"));
+        assert_eq!(chat_model("NAME  ID  SIZE  MODIFIED\n"), None);
     }
 }
