@@ -8,12 +8,16 @@ can't answer, the next one does.
 
 ## Install
 
-Needs zsh, Rust, and at least one of the [agent CLIs](#agents) below.
+Needs zsh, on macOS or Linux, and at least one of the [agent CLIs](#agents) below.
 
 ```sh
-cargo install --locked --path .
+curl -fsSLO https://raw.githubusercontent.com/lucolvin/shai/main/install.sh
+sh install.sh
 shai setup
 ```
+
+`install.sh` puts the latest release in `~/.local/bin`; run it again to update. With Rust, you can build
+shai yourself instead: `cargo install --locked --git https://github.com/lucolvin/shai`.
 
 `shai setup` looks for agent CLIs, asks each one a test question, and lists the ones that answer. Pick
 the ones you want with space, and reorder them with shift and the arrow keys: the first is asked first.
@@ -104,5 +108,13 @@ A custom agent runs with whatever permissions its command gives it, so use its r
 cargo test
 cargo build --release
 tests/cli.sh      # setup, history and usage, with fake agents
+tests/install.sh  # the installer, with a release made up on the spot
 tests/widget.sh   # a real zsh in tmux, with fake agents
 ```
+
+To release, set `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and merge that. Then
+push a tag with the same version, such as `v0.1.0`: GitHub Actions builds, tests and publishes it.
+
+## Licence
+
+[MIT](LICENSE)

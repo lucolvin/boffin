@@ -1,0 +1,82 @@
+# Builds and tests every target. A tag such as v0.1.0 also publishes them as a release.
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest, test: true }
+          # Cross-compiled, so its tests don't run.
+          - { target: x86_64-apple-darwin, os: macos-latest, test: false }
+          # musl, so that they run on any distribution.
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, test: true }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04, test: true }
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      TARGET: ${{ matrix.target }}
+      LC_ALL: ${{ startsWith(matrix.os, 'ubuntu') && 'C.UTF-8' || 'en_US.UTF-8' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag against Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup target add "$TARGET"
+      - run: cargo build --locked --release --target "$TARGET"
+      - name: Lint and unit tests
+        if: matrix.test
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets --target "$TARGET" -- -D warnings
+          cargo test --locked --target "$TARGET"
+      - name: Install zsh and tmux
+        if: matrix.test
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install tmux
+          else
+            sudo apt-get update
+            sudo apt-get install -y zsh tmux
+          fi
+      - name: Test the binary that gets published
+        if: matrix.test
+        run: |
+          mkdir -p target/release
+          cp "target/$TARGET/release/shai" target/release/shai
+          tests/cli.sh
+          tests/install.sh
+          tests/widget.sh
+      - run: ./package.sh "target/$TARGET/release/shai" "$TARGET" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
