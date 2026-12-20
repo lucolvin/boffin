@@ -1,23 +1,27 @@
-# Shai (Shell AI)
+# Boffin
 
 Press `?` at an empty prompt, say what you want, and get a command.
 
-Shai is a spiritual successor to [Atuin AI](https://github.com/atuinsh/atuin-ai). There's no server
+Boffin is a spiritual successor to [Atuin AI](https://github.com/atuinsh/atuin-ai). There's no server
 to host and no API key to set: it asks the agent CLIs you're already signed in to. If the first one
 can't answer, the next one does.
 
 ## Install
 
-Needs zsh, Rust, and at least one of the [agent CLIs](#agents) below.
+Needs zsh, on macOS or Linux, and at least one of the [agent CLIs](#agents) below.
 
 ```sh
-cargo install --locked --path .
-shai setup
+curl -fsSLO https://raw.githubusercontent.com/lucolvin/boffin/main/install.sh
+sh install.sh
+boffin setup
 ```
 
-`shai setup` looks for agent CLIs, asks each one a test question, and lists the ones that answer. Pick
+`install.sh` puts the latest release in `~/.local/bin`; run it again to update. With Rust, you can build
+boffin yourself instead: `cargo install --locked --git https://github.com/lucolvin/boffin`.
+
+`boffin setup` looks for agent CLIs, asks each one a test question, and lists the ones that answer. Pick
 the ones you want with space, and reorder them with shift and the arrow keys: the first is asked first.
-Then it offers to add shai to your `.zshrc`. It belongs after `atuin init zsh`, which may bind `?`
+Then it offers to add boffin to your `.zshrc`. It belongs after `atuin init zsh`, which may bind `?`
 too. Run setup again when you install another agent: it keeps your settings.
 
 ## Use
@@ -35,11 +39,11 @@ That check is a safety net and can miss things, so read commands before you run 
 
 | Command | |
 | --- | --- |
-| `shai history` | what you asked, what you got, and what you did with it |
-| `shai history docker` | only what mentions docker; `-n 50` shows more, `--clear` forgets it all |
-| `shai usage` | questions, failures, time, tokens and cost per agent; `--days 7` for another period |
-| `shai doctor` | check that your agents still answer |
-| `shai ask how do I ...` | ask without the widget: the command goes to stdout, the rest to stderr |
+| `boffin history` | what you asked, what you got, and what you did with it |
+| `boffin history docker` | only what mentions docker; `-n 50` shows more, `--clear` forgets it all |
+| `boffin usage` | questions, failures, time, tokens and cost per agent; `--days 7` for another period |
+| `boffin doctor` | check that your agents still answer |
+| `boffin ask how do I ...` | ask without the widget: the command goes to stdout, the rest to stderr |
 
 Token counts and cost are what each CLI reports, and some report neither. Cost is at API prices, so
 on a subscription it isn't what you pay.
@@ -61,7 +65,7 @@ on a subscription it isn't what you pay.
 
 The first three are tested against the real CLIs. The others follow their documentation.
 
-If an agent is missing, fails, hits its limit or takes too long, the next one is asked, and shai
+If an agent is missing, fails, hits its limit or takes too long, the next one is asked, and boffin
 shows why. An agent that failed is tried last for the next five minutes.
 
 OpenCode, Amp and others aren't built in, for lack of a dependable read-only mode when run from a
@@ -69,7 +73,7 @@ script. You can still add them yourself, as below.
 
 ## Settings
 
-`~/.config/shai/config.toml`, which `shai setup` writes:
+`~/.config/boffin/config.toml`, which `boffin setup` writes:
 
 ```toml
 agents = ["claude", "agy", "codex"]
@@ -77,7 +81,7 @@ timeout_secs = 30           # per agent
 cooldown_secs = 300         # how long an agent that failed is tried last
 send_cwd = true
 send_last_command = false   # lets you ask "why did that fail?"; command lines can hold secrets
-save_history = true         # in ~/.local/state/shai, readable only by you
+save_history = true         # in ~/.local/state/boffin, readable only by you
 animations = true           # colours that flow round the border; NO_COLOR turns colours off
 ```
 
@@ -104,5 +108,13 @@ A custom agent runs with whatever permissions its command gives it, so use its r
 cargo test
 cargo build --release
 tests/cli.sh      # setup, history and usage, with fake agents
+tests/install.sh  # the installer, with a release made up on the spot
 tests/widget.sh   # a real zsh in tmux, with fake agents
 ```
+
+To release, set `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and merge that. Then
+push a tag with the same version, such as `v0.1.0`: GitHub Actions builds, tests and publishes it.
+
+## Licence
+
+[MIT](LICENSE)

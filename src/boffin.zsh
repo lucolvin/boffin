@@ -1,7 +1,7 @@
 # Press ? at an empty prompt to ask for a command.
 #
 # The self- prefix makes bracketed-paste-magic treat this widget like self-insert during a paste.
-self-shai-ask() {
+self-boffin-ask() {
     local last_exit=$?
     # Only at an empty primary prompt: not mid-command, in a PS2 continuation, or in vared/select.
     if [[ -n $BUFFER || $CONTEXT != start ]]; then
@@ -9,10 +9,10 @@ self-shai-ask() {
         return
     fi
 
-    # shai draws on the terminal itself. Its stdout is an action on the first line, then the command.
+    # boffin draws on the terminal itself. Its stdout is an action on the first line, then the command.
     local out
-    out=$(SHAI_LAST_EXIT=$last_exit SHAI_LAST_COMMAND=${history[$((HISTCMD - 1))]-} \
-        command shai ask --hook </dev/tty)
+    out=$(BOFFIN_LAST_EXIT=$last_exit BOFFIN_LAST_COMMAND=${history[$((HISTCMD - 1))]-} \
+        command boffin ask --hook </dev/tty)
 
     case $out in
         run$'\n'*)
@@ -38,6 +38,6 @@ self-shai-ask() {
     esac
 }
 
-zle -N self-shai-ask
-bindkey -M emacs '?' self-shai-ask
-bindkey -M viins '?' self-shai-ask
+zle -N self-boffin-ask
+bindkey -M emacs '?' self-boffin-ask
+bindkey -M viins '?' self-boffin-ask

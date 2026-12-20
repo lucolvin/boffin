@@ -1,8 +1,10 @@
 [package]
-name = "shai"
+name = "boffin"
 version = "0.1.0"
 edition = "2024"
 description = "Press ? at an empty prompt to ask an AI agent CLI for a shell command"
+license = "MIT"
+repository = "https://github.com/lucolvin/boffin"
 publish = false
 
 [dependencies]

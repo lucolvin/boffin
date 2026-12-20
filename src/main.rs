@@ -18,27 +18,27 @@ use log::{Action, Entry};
 use term::Paint;
 
 const USAGE: &str = "\
-shai: press ? at an empty prompt to ask an AI agent CLI for a command
+boffin: press ? at an empty prompt to ask an AI agent CLI for a command
 
-  shai setup [--yes]           find your agent CLIs and turn shai on; start here
-  shai doctor                  check that they still answer
+  boffin setup [--yes]           find your agent CLIs and turn boffin on; start here
+  boffin doctor                  check that they still answer
 
-  shai history [-n N] [WORDS]  what you asked, the latest last
-  shai history --clear         forget it all
-  shai usage [--days N]        questions, time and tokens per agent
+  boffin history [-n N] [WORDS]  what you asked, the latest last
+  boffin history --clear         forget it all
+  boffin usage [--days N]        questions, time and tokens per agent
 
-  shai ask QUESTION...         print a command on stdout and what it does on stderr
-  shai init zsh                print the zsh integration, for eval in .zshrc
+  boffin ask QUESTION...         print a command on stdout and what it does on stderr
+  boffin init zsh                print the zsh integration, for eval in .zshrc
 
-Settings are in ~/.config/shai/config.toml.";
+Settings are in ~/.config/boffin/config.toml.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["setup"] => done(setup::run(false)),
         ["setup", "--yes" | "-y"] => done(setup::run(true)),
-        ["init", "zsh"] => print(include_str!("shai.zsh")),
-        ["init", ..] => fail("only zsh is supported: shai init zsh"),
+        ["init", "zsh"] => print(include_str!("boffin.zsh")),
+        ["init", ..] => fail("only zsh is supported: boffin init zsh"),
         ["ask", "--hook"] => hook(),
         ["ask", first, ..] if !first.starts_with("--") => ask(&args[1..].join(" ")),
         ["doctor"] => done(doctor()),
@@ -52,7 +52,7 @@ fn main() -> ExitCode {
             Ok(days @ 1..) => show(log::usage(days)),
             _ => usage_error(),
         },
-        ["--version" | "-V"] => print(concat!("shai ", env!("CARGO_PKG_VERSION"), "\n")),
+        ["--version" | "-V"] => print(concat!("boffin ", env!("CARGO_PKG_VERSION"), "\n")),
         ["--help" | "-h" | "help"] => print(&format!("{USAGE}\n")),
         _ => usage_error(),
     }
@@ -64,7 +64,7 @@ fn usage_error() -> ExitCode {
 }
 
 fn fail(message: &str) -> ExitCode {
-    eprintln!("shai: {message}");
+    eprintln!("boffin: {message}");
     ExitCode::FAILURE
 }
 
@@ -126,9 +126,9 @@ fn hook() -> ExitCode {
         Ok(ui::Outcome::Cancel) => return ExitCode::SUCCESS,
         Err(e) => {
             // Below the prompt, with a new prompt after it.
-            eprintln!("\r\nshai: {e}");
+            eprintln!("\r\nboffin: {e}");
             let next = if e == config::NOT_SET_UP {
-                "keep\nshai setup"
+                "keep\nboffin setup"
             } else {
                 "keep"
             };
@@ -164,7 +164,7 @@ fn ask(question: &str) -> ExitCode {
                 eprintln!("{risk}{}", answer.reply.note);
             }
             if !answer.reply.command.is_empty() {
-                print(&format!("{}\n", answer.reply.command));
+                return print(&format!("{}\n", answer.reply.command));
             }
             ExitCode::SUCCESS
         }

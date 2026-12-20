@@ -61,7 +61,7 @@ pub struct Local {
 
 impl Local {
     pub fn at(unix_secs: i64) -> Self {
-        let secs = unix_secs as libc::time_t;
+        let secs = unix_secs as _;
         // SAFETY: tm is plain data for which zeroes are valid, and localtime_r only writes to it.
         let tm = unsafe {
             let mut tm: libc::tm = std::mem::zeroed();
