@@ -11,12 +11,12 @@ can't answer, the next one does.
 Needs zsh, on macOS or Linux, and at least one of the [agent CLIs](#agents) below.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/lucolvin/boffin/main/install.sh
-sh install.sh
+curl -fsSL https://raw.githubusercontent.com/lucolvin/boffin/main/install.sh | sh
 boffin setup
 ```
 
-`install.sh` puts the latest release in `~/.local/bin`; run it again to update. With Rust, you can build
+This puts the latest release in `~/.local/bin`; run it again to update. You can [read the
+script](install.sh) first. With Rust, you can build
 boffin yourself instead: `cargo install --locked --git https://github.com/lucolvin/boffin`.
 
 `boffin setup` looks for agent CLIs, asks each one a test question, and lists the ones that answer. Pick
