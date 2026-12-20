@@ -65,7 +65,7 @@ ask() { keys '?'; await 'ask for a command' && type_ "$1" && await "$1" && keys 
 
 env -u TMUX HOME="$dir" ZDOTDIR="$dir" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" \
     PATH="$dir/bin:/usr/bin:/bin" "$(command -v tmux)" -L "shai-test-$$" -f /dev/null \
-    new-session -d -s t -x 80 -y 20 /bin/zsh
+    new-session -d -s t -x 80 -y 20 "/bin/zsh -d" # without the settings in /etc
 tm set -g escape-time 0
 await '^\$ *$' || { bad "shell starts"; exit 1; }
 
