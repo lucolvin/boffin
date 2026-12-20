@@ -2,7 +2,9 @@ mod agent;
 mod config;
 mod log;
 mod output;
+mod picker;
 mod reply;
+mod setup;
 mod term;
 mod ui;
 
@@ -17,7 +19,8 @@ use term::Paint;
 const USAGE: &str = "\
 shai: press ? at an empty prompt to ask an AI agent CLI for a command
 
-  shai doctor                  check which agents answer
+  shai setup [--yes]           find your agent CLIs and turn shai on; start here
+  shai doctor                  check that they still answer
 
   shai history [-n N] [WORDS]  what you asked, the latest last
   shai history --clear         forget it all
@@ -31,6 +34,8 @@ Settings are in ~/.config/shai/config.toml.";
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["setup"] => done(setup::run(false)),
+        ["setup", "--yes" | "-y"] => done(setup::run(true)),
         ["init", "zsh"] => print(include_str!("shai.zsh")),
         ["init", ..] => fail("only zsh is supported: shai init zsh"),
         ["ask", "--hook"] => hook(),
@@ -121,7 +126,12 @@ fn hook() -> ExitCode {
         Err(e) => {
             // Below the prompt, with a new prompt after it.
             eprintln!("\r\nshai: {e}");
-            ("keep".into(), true)
+            let next = if e == config::NOT_SET_UP {
+                "keep\nshai setup"
+            } else {
+                "keep"
+            };
+            (next.into(), true)
         }
     };
     println!("{action}");

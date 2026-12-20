@@ -234,7 +234,7 @@ fn wait(
     })
 }
 
-fn is_cancel(key: &KeyEvent) -> bool {
+pub fn is_cancel(key: &KeyEvent) -> bool {
     key.code == KeyCode::Esc
         || key.modifiers.contains(KeyModifiers::CONTROL)
             && matches!(key.code, KeyCode::Char('c' | 'd' | 'g'))
@@ -338,7 +338,7 @@ impl Input {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Style {
+pub enum Style {
     Plain,
     Command,
     Dim,
@@ -347,14 +347,14 @@ enum Style {
 
 /// A line before wrapping: a two-column lead, then text.
 #[derive(Debug)]
-struct Line {
+pub struct Line {
     style: Style,
     lead: &'static str,
     text: String,
 }
 
 impl Line {
-    fn new(style: Style, lead: &'static str, text: &str) -> Self {
+    pub fn new(style: Style, lead: &'static str, text: &str) -> Self {
         Self {
             style,
             lead,
@@ -398,7 +398,7 @@ impl Line {
     }
 }
 
-struct Screen {
+pub struct Screen {
     tty: File,
     /// The cursor's row, from the first row of the UI.
     row: usize,
@@ -408,7 +408,7 @@ struct Screen {
 }
 
 impl Screen {
-    fn open() -> io::Result<Self> {
+    pub fn open() -> io::Result<Self> {
         let mut tty = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
         terminal::enable_raw_mode()?;
         // The UI starts on the row below the prompt; `close` goes back up to it.
@@ -426,7 +426,7 @@ impl Screen {
     }
 
     /// Replaces the UI with `lines`. `caret` is a line and a character in it, lead included.
-    fn draw(&mut self, lines: &[Line], caret: Option<(usize, usize)>) -> io::Result<()> {
+    pub fn draw(&mut self, lines: &[Line], caret: Option<(usize, usize)>) -> io::Result<()> {
         let (width, height) = terminal::size()?;
         self.paint(
             lines,
@@ -523,7 +523,7 @@ impl Screen {
 
     /// Gives the terminal back, with the cursor on the prompt's row unless something was left
     /// below it.
-    fn close(&mut self) -> io::Result<()> {
+    pub fn close(&mut self) -> io::Result<()> {
         if !self.left {
             self.erase()?;
             up(&mut self.tty, 1)?;

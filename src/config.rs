@@ -6,6 +6,9 @@ use std::{env, fs, io};
 
 use serde::Deserialize;
 
+/// The error before the first `shai setup`.
+pub const NOT_SET_UP: &str = "not set up yet. Run `shai setup`";
+
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -52,12 +55,12 @@ impl Config {
         let path = path();
         match fs::read_to_string(&path) {
             Ok(text) => Self::parse(&text).map_err(|e| format!("{}: {e}", path.display())),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(NOT_SET_UP.into()),
             Err(e) => Err(format!("{}: {e}", path.display())),
         }
     }
 
-    fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         if config.agents.is_empty() {
             return Err("`agents` is empty".into());

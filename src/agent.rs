@@ -422,6 +422,28 @@ pub fn probe(config: &Config, mut found: impl FnMut(&str, Result<Duration, Strin
     });
 }
 
+/// The most recently changed local model that can chat.
+pub fn ollama_model() -> Option<String> {
+    let list = Invocation {
+        argv: vec!["ollama".into(), "list".into()],
+        stdin: String::new(),
+        in_place: false,
+    };
+    let out = list
+        .run(Duration::from_secs(10), &AtomicBool::new(false))
+        .ok()?;
+    chat_model(&out.out)
+}
+
+/// Picks from the table `ollama list` prints: a header, then a model per line.
+fn chat_model(list: &str) -> Option<String> {
+    list.lines()
+        .skip(1)
+        .filter_map(|l| l.split_whitespace().next())
+        .find(|name| !name.contains("embed"))
+        .map(String::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,5 +516,12 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn ollama_list() {
+        let list = "NAME  ID  SIZE  MODIFIED\nnomic-embed-text:latest  a  1 GB  now\nqwen4:8b  b  5 GB  now\n";
+        assert_eq!(chat_model(list).as_deref(), Some("qwen4:8b"));
+        assert_eq!(chat_model("NAME  ID  SIZE  MODIFIED\n"), None);
     }
 }

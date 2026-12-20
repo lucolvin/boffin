@@ -3,24 +3,22 @@
 Press `?` at an empty prompt, say what you want, and get a command.
 
 Shai is a spiritual successor to [Atuin AI](https://github.com/atuinsh/atuin-ai). There's no server
-to host and no API key to set: it asks the agent CLIs you're already signed in to. Claude Code comes
-first, and others step in when it can't answer.
+to host and no API key to set: it asks the agent CLIs you're already signed in to. If the first one
+can't answer, the next one does.
 
 ## Install
 
-Needs zsh and Rust.
+Needs zsh, Rust, and at least one of the [agent CLIs](#agents) below.
 
 ```sh
 cargo install --locked --path .
+shai setup
 ```
 
-Then at the end of `~/.zshrc`, after `atuin init zsh`, which may bind `?` too:
-
-```sh
-eval "$(shai init zsh)"
-```
-
-`shai doctor` checks which agents answer.
+`shai setup` looks for agent CLIs, asks each one a test question, and lists the ones that answer. Pick
+the ones you want with space, and reorder them with shift and the arrow keys: the first is asked first.
+Then it offers to add shai to your `.zshrc`. It belongs after `atuin init zsh`, which may bind `?`
+too. Run setup again when you install another agent: it keeps your settings.
 
 ## Use
 
@@ -71,7 +69,7 @@ script. You can still add them yourself, as below.
 
 ## Settings
 
-`~/.config/shai/config.toml`. These are the defaults:
+`~/.config/shai/config.toml`, which `shai setup` writes:
 
 ```toml
 agents = ["claude", "agy", "codex"]
@@ -103,5 +101,7 @@ A custom agent runs with whatever permissions its command gives it, so use its r
 
 ```sh
 cargo test
-cargo build --release && tests/widget.sh   # drives a real zsh in tmux, with fake agents
+cargo build --release
+tests/cli.sh      # setup, history and usage, with fake agents
+tests/widget.sh   # a real zsh in tmux, with fake agents
 ```
