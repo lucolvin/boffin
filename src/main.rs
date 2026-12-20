@@ -1,5 +1,6 @@
 mod agent;
 mod config;
+mod glow;
 mod log;
 mod output;
 mod picker;

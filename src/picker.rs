@@ -35,7 +35,7 @@ pub fn pick(title: &str, items: Vec<Item>) -> io::Result<Option<Vec<String>>> {
 impl Picker {
     fn run(&mut self, title: &str, screen: &mut Screen) -> io::Result<Option<Vec<String>>> {
         loop {
-            screen.draw(&self.lines(title), None)?;
+            screen.draw(&self.lines(title), None, None)?;
             // Anything else, such as a resize, only needs drawing again.
             if let Event::Key(key) = event::read()?
                 && key.kind != KeyEventKind::Release

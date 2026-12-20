@@ -34,6 +34,9 @@ send_last_command = false
 
 # Keep the log behind `shai history` and `shai usage`. It stays on this computer.
 save_history = true
+
+# Colours that move: round the border, and over the timer while an agent thinks.
+animations = true
 ";
 
 /// `yes` takes every default without asking.
@@ -343,8 +346,12 @@ mod tests {
             (d.timeout_secs, d.cooldown_secs, d.send_cwd)
         );
         assert_eq!(
-            (config.send_last_command, config.save_history),
-            (d.send_last_command, d.save_history)
+            (
+                config.send_last_command,
+                config.save_history,
+                config.animations
+            ),
+            (d.send_last_command, d.save_history, d.animations)
         );
     }
 

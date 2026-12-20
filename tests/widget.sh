@@ -154,6 +154,24 @@ keys Enter; gone 'enter done'
 check "a long answer is kept in full" \
     test "$(tm capture-pane -p -S - -t t | grep -c '^  row-\|^row-')" -ge 60
 
+top() { tm capture-pane -e -p -t t | grep '╭'; }
+moves() { local was; was=$(top); for _ in $(seq "$1"); do [ "$(top)" != "$was" ] && return; sleep 0.05; done; return 1; }
+keys '?'
+check "the prompt is in a box" eval 'await "ask for a command" && shows "^╭─+╮$" && shows "^│ ✦ +│$"'
+check "its border moves" moves 100
+type_ 'x'
+check "typing goes in the box" await '^│ ✦ x +│$'
+check "and it keeps moving" moves 100
+keys Escape; await '^\$ *$'
+check "the box is erased" hides '[╭│╰]'
+
+fresh
+sed -i.bak '1s/^/animations = false\n/' "$dir/config/shai/config.toml"
+grep -q '^animations' "$dir/config/shai/config.toml" || bad "animations setting written"
+keys '?'; await 'ask for a command'
+check "animations = false keeps it still" eval '! moves 8'
+keys Escape; await '^\$ *$'
+
 log() { XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" "$dir/bin/shai" "$@"; }
 for did in 'say hello  ran' 'say hello  put on prompt' 'say hello  refined' 'louder  ran' \
     'delete it  put on prompt' 'why  answered' 'say hello  cancelled'; do

@@ -78,6 +78,7 @@ cooldown_secs = 300         # how long an agent that failed is tried last
 send_cwd = true
 send_last_command = false   # lets you ask "why did that fail?"; command lines can hold secrets
 save_history = true         # in ~/.local/state/shai, readable only by you
+animations = true           # colours that flow round the border; NO_COLOR turns colours off
 ```
 
 Agents also get your OS, and which of a few common tools are installed.

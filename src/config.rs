@@ -23,6 +23,8 @@ pub struct Config {
     pub send_last_command: bool,
     /// Keep the log behind `shai history` and `shai usage`.
     pub save_history: bool,
+    /// Let the prompt move.
+    pub animations: bool,
     /// Per-agent settings, by name.
     pub agent: HashMap<String, AgentConfig>,
 }
@@ -45,6 +47,7 @@ impl Default for Config {
             send_cwd: true,
             send_last_command: false,
             save_history: true,
+            animations: true,
             agent: HashMap::new(),
         }
     }
