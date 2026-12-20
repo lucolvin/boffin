@@ -15,7 +15,7 @@ file=$dir/release/boffin-$arch-$os.tar.gz
 path=/usr/bin:/bin
 install() {
     env -i HOME="$dir" PATH="$path" BOFFIN_BASE_URL="file://$dir/release" \
-        sh "$repo/install.sh" >"$dir/out" 2>&1
+        sh <"${1:-$repo/install.sh}" >"$dir/out" 2>&1
 }
 says() { grep -qF -- "$1" "$dir/out"; }
 
@@ -28,6 +28,9 @@ check() {
     fi
 }
 
+# As if the download stopped halfway through.
+head -c "$(($(wc -c <"$repo/install.sh") / 2))" "$repo/install.sh" >"$dir/half.sh"
+check "half the script does nothing" '! install "$dir/half.sh" && [ ! -e "$dir/.local/bin" ] && ! says Downloading'
 check "installs" 'install && "$dir/.local/bin/boffin" --version | grep -q "^boffin [0-9]"'
 check "says when it isn't in PATH" 'says "in your PATH. Add this"'
 path=$dir/.local/bin:$path
