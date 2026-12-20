@@ -35,7 +35,16 @@ eval "$(shai init zsh)"
 Enter doesn't run a command that looks destructive. It goes on the prompt, for you to check and run.
 That check is a safety net and can miss things, so read commands before you run them.
 
-`shai ask how do I ...` works without the widget: the command goes to stdout, the rest to stderr.
+| Command | |
+| --- | --- |
+| `shai history` | what you asked, what you got, and what you did with it |
+| `shai history docker` | only what mentions docker; `-n 50` shows more, `--clear` forgets it all |
+| `shai usage` | questions, failures, time, tokens and cost per agent; `--days 7` for another period |
+| `shai doctor` | check that your agents still answer |
+| `shai ask how do I ...` | ask without the widget: the command goes to stdout, the rest to stderr |
+
+Token counts and cost are what each CLI reports, and some report neither. Cost is at API prices, so
+on a subscription it isn't what you pay.
 
 ## Agents
 
@@ -70,6 +79,7 @@ timeout_secs = 30           # per agent
 cooldown_secs = 300         # how long an agent that failed is tried last
 send_cwd = true
 send_last_command = false   # lets you ask "why did that fail?"; command lines can hold secrets
+save_history = true         # in ~/.local/state/shai, readable only by you
 ```
 
 Agents also get your OS, and which of a few common tools are installed.

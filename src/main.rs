@@ -1,79 +1,60 @@
 mod agent;
 mod config;
+mod log;
 mod output;
 mod reply;
+mod term;
 mod ui;
 
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 use config::Config;
+use log::{Action, Entry};
+use term::Paint;
 
 const USAGE: &str = "\
-shai: ask an AI agent CLI for a shell command
+shai: press ? at an empty prompt to ask an AI agent CLI for a command
 
-  shai init zsh          print the zsh integration: eval \"$(shai init zsh)\"
-  shai ask QUESTION...   print a command on stdout and what it does on stderr
-  shai doctor            check which agents answer
+  shai doctor                  check which agents answer
+
+  shai history [-n N] [WORDS]  what you asked, the latest last
+  shai history --clear         forget it all
+  shai usage [--days N]        questions, time and tokens per agent
+
+  shai ask QUESTION...         print a command on stdout and what it does on stderr
+  shai init zsh                print the zsh integration, for eval in .zshrc
 
 Settings are in ~/.config/shai/config.toml.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["init", "zsh"] => {
-            print!("{}", include_str!("shai.zsh"));
-            ExitCode::SUCCESS
-        }
+        ["init", "zsh"] => print(include_str!("shai.zsh")),
         ["init", ..] => fail("only zsh is supported: shai init zsh"),
-        ["ask", "--hook"] => match Config::load().and_then(|c| ui::run(&c)) {
-            Ok(outcome) => {
-                match outcome {
-                    ui::Outcome::Run(command) => println!("run\n{command}"),
-                    ui::Outcome::Edit(command) => println!("edit\n{command}"),
-                    ui::Outcome::Keep => println!("keep"),
-                    ui::Outcome::Cancel => {}
-                }
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                // Below the prompt, with a new prompt after it.
-                eprintln!("\r\nshai: {e}");
-                println!("keep");
-                ExitCode::FAILURE
-            }
-        },
+        ["ask", "--hook"] => hook(),
         ["ask", first, ..] if !first.starts_with("--") => ask(&args[1..].join(" ")),
-        ["doctor"] => match Config::load() {
-            Ok(config) if doctor(&config) => ExitCode::SUCCESS,
-            Ok(_) => fail("no agent answered"),
-            Err(e) => fail(&e),
+        ["doctor"] => done(doctor()),
+        ["history", "--clear"] => done(log::clear()),
+        ["history", ref rest @ ..] => match history_args(rest) {
+            Some((limit, search)) => show(log::history(limit, &search)),
+            None => usage_error(),
         },
-        ["--version" | "-V"] => {
-            println!("shai {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
-        }
-        ["--help" | "-h" | "help"] => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
-        _ => {
-            eprintln!("{USAGE}");
-            ExitCode::from(2)
-        }
+        ["usage"] => show(log::usage(30)),
+        ["usage", "--days" | "-d", days] => match days.parse() {
+            Ok(days @ 1..) => show(log::usage(days)),
+            _ => usage_error(),
+        },
+        ["--version" | "-V"] => print(concat!("shai ", env!("CARGO_PKG_VERSION"), "\n")),
+        ["--help" | "-h" | "help"] => print(&format!("{USAGE}\n")),
+        _ => usage_error(),
     }
 }
 
-fn doctor(config: &Config) -> bool {
-    let mut any = false;
-    agent::probe(config, |name, result| match result {
-        Ok(took) => {
-            any = true;
-            println!("ok    {name:<13} {:.1}s", took.as_secs_f32());
-        }
-        Err(why) => println!("fail  {name:<13} {why}"),
-    });
-    any
+fn usage_error() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
 }
 
 fn fail(message: &str) -> ExitCode {
@@ -81,30 +62,105 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Unlike `print!`, doesn't panic when the reader has gone, as with `| head`.
+fn print(text: &str) -> ExitCode {
+    let _ = std::io::stdout().write_all(text.as_bytes());
+    ExitCode::SUCCESS
+}
+
+fn done(result: Result<(), String>) -> ExitCode {
+    result.map_or_else(|e| fail(&e), |()| ExitCode::SUCCESS)
+}
+
+fn show(result: Result<String, String>) -> ExitCode {
+    result.map_or_else(|e| fail(&e), |text| print(&text))
+}
+
+/// How many to show, and what to look for.
+fn history_args(args: &[&str]) -> Option<(usize, String)> {
+    let (limit, words) = match args {
+        ["-n", n, words @ ..] => (n.parse().ok().filter(|n| *n > 0)?, words),
+        words => (20, words),
+    };
+    if words.iter().any(|w| w.starts_with('-')) {
+        return None;
+    }
+    Some((limit, words.join(" ")))
+}
+
+fn doctor() -> Result<(), String> {
+    let config = Config::load()?;
+    let paint = Paint::stdout();
+    let mut working = 0;
+    agent::probe(&config, |name, result| match result {
+        Ok(took) => {
+            working += 1;
+            println!(
+                "{} {name:<13} {}",
+                paint.green("✓"),
+                paint.dim(format!("{:.1}s", took.as_secs_f32()))
+            );
+        }
+        Err(why) => println!("{} {name:<13} {}", paint.red("✗"), paint.dim(why)),
+    });
+    if working == 0 {
+        Err("no agent answered".into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Tells the zsh widget what to do: an action on the first line of stdout, then a command.
+fn hook() -> ExitCode {
+    let outcome = Config::load().and_then(|c| ui::run(&c));
+    let (action, failed) = match &outcome {
+        Ok(ui::Outcome::Run(command)) => (format!("run\n{command}"), false),
+        Ok(ui::Outcome::Edit(command)) => (format!("edit\n{command}"), false),
+        Ok(ui::Outcome::Keep) => ("keep".into(), false),
+        Ok(ui::Outcome::Cancel) => return ExitCode::SUCCESS,
+        Err(e) => {
+            // Below the prompt, with a new prompt after it.
+            eprintln!("\r\nshai: {e}");
+            ("keep".into(), true)
+        }
+    };
+    println!("{action}");
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn ask(question: &str) -> ExitCode {
     let config = match Config::load() {
         Ok(config) => config,
         Err(e) => return fail(&e),
     };
+    let explain = |failed: &[(String, String)]| {
+        for (name, why) in failed {
+            eprintln!("{name}: {why}");
+        }
+    };
     match agent::ask(&config, &[], question, &AtomicBool::new(false), |_| {}) {
         Ok(answer) => {
-            for (name, why) in &answer.failed {
-                eprintln!("{name}: {why}");
-            }
+            Entry::answered(question, &answer)
+                .with(Action::Printed)
+                .save(&config);
+            explain(&answer.failed);
             let risk = if answer.reply.risky { "risky: " } else { "" };
             if !answer.reply.note.is_empty() {
                 eprintln!("{risk}{}", answer.reply.note);
             }
             if !answer.reply.command.is_empty() {
-                println!("{}", answer.reply.command);
+                print(&format!("{}\n", answer.reply.command));
             }
             ExitCode::SUCCESS
         }
         Err(agent::Error::Cancelled) => ExitCode::FAILURE,
         Err(agent::Error::Failed(failed)) => {
-            for (name, why) in &failed {
-                eprintln!("{name}: {why}");
-            }
+            Entry::failed(question, &failed).save(&config);
+            explain(&failed);
             fail("no agent answered")
         }
     }

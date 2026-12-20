@@ -9,8 +9,10 @@ use std::time::{Duration, Instant, SystemTime};
 use std::{env, fs};
 
 use crate::config::{self, AgentConfig, Config};
-use crate::output::{self, Output, Spend};
+use crate::output::{self, Output};
 use crate::reply::Reply;
+
+pub use crate::output::Spend;
 
 /// The agents shai knows how to run, in the order setup suggests: command and product name.
 ///
@@ -57,6 +59,9 @@ pub type Turn = (String, Reply);
 pub struct Answer {
     pub agent: String,
     pub reply: Reply,
+    pub spend: Spend,
+    /// How long `agent` took.
+    pub secs: f64,
     /// The agents that failed first, and why.
     pub failed: Vec<(String, String)>,
 }
@@ -79,16 +84,20 @@ pub fn ask(
     let mut failed = Vec::new();
     for name in order(config) {
         trying(&name);
+        let started = Instant::now();
         let result = ask_one(config, &name, &prompt, cancel);
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
         match result {
-            Ok((reply, _)) => {
+            Ok((reply, spend)) => {
                 let _ = fs::remove_file(cooldown_file(&name));
+                let secs = started.elapsed().as_secs_f64();
                 return Ok(Answer {
                     agent: name,
                     reply,
+                    spend,
+                    secs,
                     failed,
                 });
             }

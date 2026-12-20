@@ -16,6 +16,7 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::agent::{self, Answer, Turn};
 use crate::config::Config;
+use crate::log::{Action, Entry};
 
 pub enum Outcome {
     Run(String),
@@ -35,6 +36,8 @@ pub fn run(config: &Config) -> Result<Outcome, String> {
 fn converse(config: &Config, screen: &mut Screen) -> io::Result<Outcome> {
     let mut history: Vec<Turn> = Vec::new();
     let mut input = Input::default();
+    // The latest answer, to log once it's known what became of it.
+    let mut pending: Option<Entry> = None;
     loop {
         // Ask for a question; with an answer on screen, also offer to use it.
         let last = history.last().map(|(_, reply)| reply.clone());
@@ -89,6 +92,15 @@ fn converse(config: &Config, screen: &mut Screen) -> io::Result<Outcome> {
                 }
             };
             if let Some(outcome) = outcome {
+                if let Some(entry) = pending.take() {
+                    let action = match outcome {
+                        Outcome::Run(_) => Action::Ran,
+                        Outcome::Edit(_) => Action::Edited,
+                        Outcome::Keep => Action::Read,
+                        Outcome::Cancel => Action::Cancelled,
+                    };
+                    entry.with(action).save(config);
+                }
                 if let Outcome::Keep = outcome {
                     // In full, and without the input line.
                     screen.leave(&transcript(&history))?;
@@ -97,8 +109,14 @@ fn converse(config: &Config, screen: &mut Screen) -> io::Result<Outcome> {
             }
         };
 
+        if let Some(entry) = pending.take() {
+            let read = entry.command.is_empty();
+            let action = if read { Action::Read } else { Action::Refined };
+            entry.with(action).save(config);
+        }
         match wait(config, screen, &history, &question)? {
             Ok(answer) => {
+                pending = Some(Entry::answered(&question, &answer));
                 // Follow-ups show the latest answer only, with who gave it and who couldn't.
                 let mut reply = answer.reply;
                 if !answer.failed.is_empty() {
@@ -114,6 +132,7 @@ fn converse(config: &Config, screen: &mut Screen) -> io::Result<Outcome> {
             }
             Err(agent::Error::Cancelled) => return Ok(Outcome::Cancel),
             Err(agent::Error::Failed(failed)) => {
+                Entry::failed(&question, &failed).save(config);
                 let mut lines = transcript(&history);
                 lines.push(Line::new(Style::Plain, "? ", &question));
                 lines.push(Line::new(Style::Warn, "  ", "no agent answered"));

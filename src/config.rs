@@ -18,6 +18,8 @@ pub struct Config {
     pub send_cwd: bool,
     /// Off by default: a command line can contain secrets.
     pub send_last_command: bool,
+    /// Keep the log behind `shai history` and `shai usage`.
+    pub save_history: bool,
     /// Per-agent settings, by name.
     pub agent: HashMap<String, AgentConfig>,
 }
@@ -39,6 +41,7 @@ impl Default for Config {
             cooldown_secs: 300,
             send_cwd: true,
             send_last_command: false,
+            save_history: true,
             agent: HashMap::new(),
         }
     }

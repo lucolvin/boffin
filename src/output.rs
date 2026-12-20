@@ -28,6 +28,18 @@ pub struct Spend {
 }
 
 impl Spend {
+    pub fn add(&mut self, other: Self) {
+        fn sum<T: std::ops::Add<Output = T>>(a: Option<T>, b: Option<T>) -> Option<T> {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(a + b),
+                (a, b) => a.or(b),
+            }
+        }
+        self.input = sum(self.input, other.input);
+        self.output = sum(self.output, other.output);
+        self.cost = sum(self.cost, other.cost);
+    }
+
     fn of(usage: &Value) -> Self {
         // With these names, input_tokens leaves out what went through the cache. Codex and
         // Antigravity include it, and call the cached part something else.

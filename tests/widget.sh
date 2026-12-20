@@ -118,5 +118,12 @@ keys Enter; gone 'enter done'
 check "a long answer is kept in full" \
     test "$(tm capture-pane -p -S - -t t | grep -c '^  row-\|^row-')" -ge 60
 
+log() { XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" "$dir/bin/shai" "$@"; }
+for did in 'say hello  ran' 'say hello  put on prompt' 'say hello  refined' 'louder  ran' \
+    'delete it  put on prompt' 'why  answered' 'say hello  cancelled'; do
+    check "history has: $did" eval 'log history | grep -q "$did · fake"'
+done
+check "usage counts the agent that failed" eval 'log usage | grep -qE "^ *broken .* 0 +1 "'
+
 echo
 [ "$fails" = 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
