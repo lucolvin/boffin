@@ -27,7 +27,7 @@ pub enum Action {
     Cancelled,
     /// An answer in words.
     Read,
-    /// Printed by `shai ask`.
+    /// Printed by `boffin ask`.
     Printed,
     /// No agent answered.
     Failed,
@@ -159,7 +159,7 @@ pub fn clear() -> Result<(), String> {
     }
 }
 
-/// `shai history`
+/// `boffin history`
 pub fn history(limit: usize, search: &str) -> Result<String, String> {
     Ok(render_history(
         &load()?,
@@ -224,7 +224,7 @@ fn render_history(entries: &[Entry], limit: usize, search: &str, now: i64, paint
     }
     if found.len() > shown.len() {
         let more = format!(
-            "{} of {}. See more with: shai history -n {}",
+            "{} of {}. See more with: boffin history -n {}",
             shown.len(),
             found.len(),
             found.len()
@@ -234,7 +234,7 @@ fn render_history(entries: &[Entry], limit: usize, search: &str, now: i64, paint
     out
 }
 
-/// `shai usage`
+/// `boffin usage`
 pub fn usage(days: i64) -> Result<String, String> {
     Ok(render_usage(&load()?, days, now(), Paint::stdout()))
 }
@@ -278,7 +278,11 @@ fn render_usage(entries: &[Entry], days: i64, now: i64, paint: Paint) -> String 
     let mut rows: Vec<_> = tallies.into_iter().collect();
     rows.sort_by(|(a, x), (b, y)| y.answers.cmp(&x.answers).then(a.cmp(b)));
 
-    let mut out = format!("\n{}  {}\n\n", paint.bold("shai usage"), paint.dim(period));
+    let mut out = format!(
+        "\n{}  {}\n\n",
+        paint.bold("boffin usage"),
+        paint.dim(period)
+    );
     let count = |action| entries.iter().filter(|e| e.action == action).count();
     let mut summary = vec![paint.bold(plural(entries.len(), "question"))];
     for (action, label) in [

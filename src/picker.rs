@@ -1,4 +1,4 @@
-//! A checklist whose order counts, for `shai setup`.
+//! A checklist whose order counts, for `boffin setup`.
 
 use std::io;
 

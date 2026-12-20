@@ -1,4 +1,4 @@
-//! The format agents reply in, and what shai makes of a reply.
+//! The format agents reply in, and what boffin makes of a reply.
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reply {

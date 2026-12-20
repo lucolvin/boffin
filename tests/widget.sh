@@ -6,18 +6,18 @@ set -u
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d)
-tm() { tmux -L "shai-test-$$" "$@"; }
+tm() { tmux -L "boffin-test-$$" "$@"; }
 trap 'tm kill-server 2>/dev/null; rm -rf "$dir"' EXIT
 
-mkdir -p "$dir/config/shai" "$dir/bin" "$dir/state"
-ln -s "$repo/target/release/shai" "$dir/bin/shai"
+mkdir -p "$dir/config/boffin" "$dir/bin" "$dir/state"
+ln -s "$repo/target/release/boffin" "$dir/bin/boffin"
 
 # Two-line prompt: the harder case for redrawing in place.
 cat >"$dir/.zshrc" <<'E'
 PROMPT=$'top-line\n$ '
-eval "$(shai init zsh)"
+eval "$(boffin init zsh)"
 E
-configure() { cat >"$dir/config/shai/config.toml"; }
+configure() { cat >"$dir/config/boffin/config.toml"; }
 cat >"$dir/bin/claude" <<'E'
 #!/bin/sh
 cat >/dev/null
@@ -64,14 +64,14 @@ fresh() { keys C-c; keys C-l; gone 'mark|hi-|row-|reasons|at an empty prompt|Not
 ask() { keys '?'; await 'ask for a command' && type_ "$1" && await "$1" && keys Enter; }
 
 env -u TMUX HOME="$dir" ZDOTDIR="$dir" XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" \
-    PATH="$dir/bin:/usr/bin:/bin" "$(command -v tmux)" -L "shai-test-$$" -f /dev/null \
+    PATH="$dir/bin:/usr/bin:/bin" "$(command -v tmux)" -L "boffin-test-$$" -f /dev/null \
     new-session -d -s t -x 80 -y 20 "/bin/zsh -d" # without the settings in /etc
 tm set -g escape-time 0
 await '^\$ *$' || { bad "shell starts"; exit 1; }
 
 keys "?"
 check "before setup, ? says so" await "not set up yet"
-check "and offers to run it" await "^\\$ shai setup$"
+check "and offers to run it" await "^\\$ boffin setup$"
 keys Enter
 check "setup lists the agents, selected" eval \
     'await "❯ ◉ 1  claude" && shows "◉ 2  codex" && shows "space select"'
@@ -83,16 +83,16 @@ await '❯ ◉ 1  claude'; keys S-Down
 check "setup reorders them" eval 'await "❯ ◉ 2  claude" && shows "◉ 1  codex"'
 keys Enter; await 'at an empty prompt to ask'
 check "setup saves the order" \
-    grep -qx 'agents = \["codex", "claude"\]' "$dir/config/shai/config.toml"
+    grep -qx 'agents = \["codex", "claude"\]' "$dir/config/boffin/config.toml"
 check "the list is erased" hides 'space select|◉'
-check "setup sees the widget is loaded" shows "zshrc loads shai"
+check "setup sees the widget is loaded" shows "zshrc loads boffin"
 fresh
-sed -i.bak 's/^agents = .*/agents = ["codex"]/' "$dir/config/shai/config.toml"
-type_ 'shai setup'; keys Enter
+sed -i.bak 's/^agents = .*/agents = ["codex"]/' "$dir/config/boffin/config.toml"
+type_ 'boffin setup'; keys Enter
 check "setup again keeps the selection" eval 'await "❯ ◉ 1  codex" && shows "◯    claude"'
 keys Space; keys Escape
 check "esc leaves the config alone" eval \
-    'await "Nothing was changed" && grep -qx "agents = \[\"codex\"\]" "$dir/config/shai/config.toml"'
+    'await "Nothing was changed" && grep -qx "agents = \[\"codex\"\]" "$dir/config/boffin/config.toml"'
 custom_config
 fresh
 
@@ -166,13 +166,13 @@ keys Escape; await '^\$ *$'
 check "the box is erased" hides '[╭│╰]'
 
 fresh
-sed -i.bak '1s/^/animations = false\n/' "$dir/config/shai/config.toml"
-grep -q '^animations' "$dir/config/shai/config.toml" || bad "animations setting written"
+sed -i.bak '1s/^/animations = false\n/' "$dir/config/boffin/config.toml"
+grep -q '^animations' "$dir/config/boffin/config.toml" || bad "animations setting written"
 keys '?'; await 'ask for a command'
 check "animations = false keeps it still" eval '! moves 8'
 keys Escape; await '^\$ *$'
 
-log() { XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" "$dir/bin/shai" "$@"; }
+log() { XDG_CONFIG_HOME="$dir/config" XDG_STATE_HOME="$dir/state" "$dir/bin/boffin" "$@"; }
 for did in 'say hello  ran' 'say hello  put on prompt' 'say hello  refined' 'louder  ran' \
     'delete it  put on prompt' 'why  answered' 'say hello  cancelled'; do
     check "history has: $did" eval 'log history | grep -q "$did · fake"'

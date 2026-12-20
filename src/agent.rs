@@ -14,7 +14,7 @@ use crate::reply::Reply;
 
 pub use crate::output::Spend;
 
-/// The agents shai knows how to run, in the order setup suggests: command and product name.
+/// The agents boffin knows how to run, in the order setup suggests: command and product name.
 ///
 /// To be here, a CLI needs a way to answer once without being able to change anything.
 pub const BUILT_IN: [(&str, &str); 10] = [
@@ -152,10 +152,10 @@ fn prompt(config: &Config, history: &[Turn], question: &str) -> String {
         p += &format!("Current directory: {}\n", cwd.display());
     }
     if config.send_last_command
-        && let Ok(last) = env::var("SHAI_LAST_COMMAND")
+        && let Ok(last) = env::var("BOFFIN_LAST_COMMAND")
         && !last.is_empty()
     {
-        let exit = env::var("SHAI_LAST_EXIT").unwrap_or_default();
+        let exit = env::var("BOFFIN_LAST_EXIT").unwrap_or_default();
         p += &format!("Last command (exit status {exit}): {last}\n");
     }
     const TOOLS: [&str; 14] = [
@@ -462,7 +462,7 @@ mod tests {
     fn run_passes_stdin_and_reports_a_missing_program() {
         assert_eq!(run("cat", 5000).unwrap(), "in");
         let missing = Invocation {
-            argv: vec!["shai-no-such-agent".into()],
+            argv: vec!["boffin-no-such-agent".into()],
             stdin: String::new(),
             in_place: false,
         };

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Installs the latest shai release, or updates to it. Download this file, then: sh install.sh
+# Installs the latest boffin release, or updates to it. Download this file, then: sh install.sh
 #
-# SHAI_INSTALL_DIR  where to put it (default ~/.local/bin)
-# SHAI_VERSION      a release other than the latest, such as v0.1.0
-# SHAI_BASE_URL     where to download from instead of GitHub
+# BOFFIN_INSTALL_DIR  where to put it (default ~/.local/bin)
+# BOFFIN_VERSION      a release other than the latest, such as v0.1.0
+# BOFFIN_BASE_URL     where to download from instead of GitHub
 set -eu
 
 fail() {
-    echo "shai: $1" >&2
+    echo "boffin: $1" >&2
     exit 1
 }
 
@@ -21,15 +21,15 @@ case "$(uname -m)" in
     x86_64 | amd64) arch=x86_64 ;;
     *) fail "there are no builds for $(uname -m)" ;;
 esac
-file=shai-$arch-$os.tar.gz
-releases=https://github.com/lucolvin/shai/releases
-if [ -n "${SHAI_VERSION:-}" ]; then
-    base=$releases/download/$SHAI_VERSION
+file=boffin-$arch-$os.tar.gz
+releases=https://github.com/lucolvin/boffin/releases
+if [ -n "${BOFFIN_VERSION:-}" ]; then
+    base=$releases/download/$BOFFIN_VERSION
 else
     base=$releases/latest/download
 fi
-base=${SHAI_BASE_URL:-$base}
-dir=${SHAI_INSTALL_DIR:-$HOME/.local/bin}
+base=${BOFFIN_BASE_URL:-$base}
+dir=${BOFFIN_INSTALL_DIR:-$HOME/.local/bin}
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -41,22 +41,22 @@ if command -v sha256sum >/dev/null; then sum=sha256sum; else sum='shasum -a 256'
 
 tar -xzf "$tmp/$file" -C "$tmp"
 mkdir -p "$dir"
-# Moved into place, so a shai that's running isn't written over.
-cp "$tmp/shai" "$dir/.shai.new"
-chmod 755 "$dir/.shai.new"
-mv -f "$dir/.shai.new" "$dir/shai"
-echo "Installed $("$dir/shai" --version) in $dir"
+# Moved into place, so a boffin that's running isn't written over.
+cp "$tmp/boffin" "$dir/.boffin.new"
+chmod 755 "$dir/.boffin.new"
+mv -f "$dir/.boffin.new" "$dir/boffin"
+echo "Installed $("$dir/boffin" --version) in $dir"
 
-found=$(command -v shai || true)
+found=$(command -v boffin || true)
 if [ -z "$found" ]; then
     echo
-    echo "$dir isn't in your PATH. Add this to ~/.zshrc, above any line that loads shai:"
+    echo "$dir isn't in your PATH. Add this to ~/.zshrc, above any line that loads boffin:"
     echo
     echo "  export PATH=\"$dir:\$PATH\""
     echo
-    echo "Then open a new terminal and run: shai setup"
-elif [ "$found" != "$dir/shai" ]; then
+    echo "Then open a new terminal and run: boffin setup"
+elif [ "$found" != "$dir/boffin" ]; then
     echo "But $found comes first in your PATH. Remove that one to use this."
 else
-    echo "Now run: shai setup"
+    echo "Now run: boffin setup"
 fi

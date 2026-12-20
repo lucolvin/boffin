@@ -1,4 +1,4 @@
-//! `shai setup`: finds agent CLIs, checks that they answer, and writes the config.
+//! `boffin setup`: finds agent CLIs, checks that they answer, and writes the config.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -12,10 +12,10 @@ use crate::config::{self, Config};
 use crate::picker;
 use crate::term::Paint;
 
-/// CLIs people may wonder about, which have no mode shai could trust not to change files.
+/// CLIs people may wonder about, which have no mode boffin could trust not to change files.
 const UNSUPPORTED: [&str; 4] = ["opencode", "amp", "aider", "goose"];
 
-const INIT_LINE: &str = "eval \"$(shai init zsh)\"";
+const INIT_LINE: &str = "eval \"$(boffin init zsh)\"";
 
 const TEMPLATE: &str = "\
 # Agents to ask, in order. If one can't answer, the next is tried.
@@ -32,7 +32,7 @@ send_cwd = true
 # lines can hold secrets.
 send_last_command = false
 
-# Keep the log behind `shai history` and `shai usage`. It stays on this computer.
+# Keep the log behind `boffin history` and `boffin usage`. It stays on this computer.
 save_history = true
 
 # Colours that move: round the border, and over the timer while an agent thinks.
@@ -70,7 +70,7 @@ pub fn run(yes: bool) -> Result<(), String> {
         }
     }
 
-    println!("\n{}\n", paint.bold("Setting up shai"));
+    println!("\n{}\n", paint.bold("Setting up boffin"));
     if config.agents.is_empty() {
         return Err(none_found());
     }
@@ -117,7 +117,7 @@ pub fn run(yes: bool) -> Result<(), String> {
     }
     println!();
     if working.is_empty() {
-        return Err("no agent answered. Sign in to one, then run `shai setup` again".into());
+        return Err("no agent answered. Sign in to one, then run `boffin setup` again".into());
     }
 
     // An agent that was configured and is only down for now keeps its place.
@@ -139,7 +139,7 @@ pub fn run(yes: bool) -> Result<(), String> {
         &agents,
         ollama_model.as_deref(),
     )?;
-    // Never leave a config behind that shai can't read.
+    // Never leave a config behind that boffin can't read.
     Config::parse(&text)?;
     let dir = path.parent().expect("the config is in a directory");
     fs::create_dir_all(dir)
@@ -153,7 +153,7 @@ pub fn run(yes: bool) -> Result<(), String> {
     );
 
     hook(yes, asking, paint)?;
-    let again = "Run `shai setup` again any time to change your choices or add new agents.";
+    let again = "Run `boffin setup` again any time to change your choices or add new agents.";
     println!("  {}\n", paint.dim(again));
     Ok(())
 }
@@ -176,7 +176,7 @@ fn seconds(took: Duration) -> String {
 fn none_found() -> String {
     let names: Vec<_> = agent::BUILT_IN.iter().map(|(_, label)| *label).collect();
     format!(
-        "no agent CLI found. Install and sign in to one of these, then run `shai setup` again:\n  {}",
+        "no agent CLI found. Install and sign in to one of these, then run `boffin setup` again:\n  {}",
         names.join(", ")
     )
 }
@@ -204,7 +204,7 @@ fn choose(
         })
         .collect();
     picker::pick(
-        "Which should shai ask? If the first can't answer, the next one is tried.",
+        "Which should boffin ask? If the first can't answer, the next one is tried.",
         items,
     )
     .map_err(|e| format!("no terminal: {e}"))?
@@ -269,14 +269,14 @@ fn hook(yes: bool, asking: bool, paint: Paint) -> Result<(), String> {
         println!(
             "  {} {}",
             paint.green("✓"),
-            paint.dim(format!("{shown} loads shai"))
+            paint.dim(format!("{shown} loads boffin"))
         );
         println!("\n  Press {} at an empty prompt to ask.\n", paint.bold("?"));
         return Ok(());
     }
     let add = yes
         || asking && {
-            let answer = prompt(&format!("\n  Add shai to {shown}? [Y/n] "))?.to_lowercase();
+            let answer = prompt(&format!("\n  Add boffin to {shown}? [Y/n] "))?.to_lowercase();
             matches!(answer.as_str(), "" | "y" | "yes")
         };
     if add {
@@ -287,7 +287,7 @@ fn hook(yes: bool, asking: bool, paint: Paint) -> Result<(), String> {
             paint.bold("?")
         );
     } else {
-        println!("\n  To use shai, add this at the end of {shown}:\n\n    {INIT_LINE}\n");
+        println!("\n  To use boffin, add this at the end of {shown}:\n\n    {INIT_LINE}\n");
     }
     Ok(())
 }
@@ -304,7 +304,7 @@ fn tilde(path: &Path) -> String {
 fn has_hook(zshrc: &str) -> bool {
     zshrc
         .lines()
-        .any(|l| !l.trim_start().starts_with('#') && l.contains("shai init zsh"))
+        .any(|l| !l.trim_start().starts_with('#') && l.contains("boffin init zsh"))
 }
 
 fn append(zshrc: &Path, text: &str) -> io::Result<()> {
@@ -314,7 +314,7 @@ fn append(zshrc: &Path, text: &str) -> io::Result<()> {
         "\n"
     };
     let lines =
-        format!("{gap}\n# shai: press ? at an empty prompt to ask for a command\n{INIT_LINE}\n");
+        format!("{gap}\n# boffin: press ? at an empty prompt to ask for a command\n{INIT_LINE}\n");
     OpenOptions::new()
         .append(true)
         .create(true)
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn hook_detection() {
-        assert!(has_hook("x\n  eval \"$(shai init zsh)\"\n"));
-        assert!(!has_hook("# eval \"$(shai init zsh)\"\n"));
+        assert!(has_hook("x\n  eval \"$(boffin init zsh)\"\n"));
+        assert!(!has_hook("# eval \"$(boffin init zsh)\"\n"));
     }
 }

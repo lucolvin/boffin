@@ -1,4 +1,4 @@
-//! Settings, from `$XDG_CONFIG_HOME/shai/config.toml` (default `~/.config/shai/config.toml`).
+//! Settings, from `$XDG_CONFIG_HOME/boffin/config.toml` (default `~/.config/boffin/config.toml`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -6,8 +6,8 @@ use std::{env, fs, io};
 
 use serde::Deserialize;
 
-/// The error before the first `shai setup`.
-pub const NOT_SET_UP: &str = "not set up yet. Run `shai setup`";
+/// The error before the first `boffin setup`.
+pub const NOT_SET_UP: &str = "not set up yet. Run `boffin setup`";
 
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -21,7 +21,7 @@ pub struct Config {
     pub send_cwd: bool,
     /// Off by default: a command line can contain secrets.
     pub send_last_command: bool,
-    /// Keep the log behind `shai history` and `shai usage`.
+    /// Keep the log behind `boffin history` and `boffin usage`.
     pub save_history: bool,
     /// Let the prompt move.
     pub animations: bool,
@@ -107,7 +107,7 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(fallback))
-        .join("shai")
+        .join("boffin")
 }
 
 pub fn path() -> PathBuf {

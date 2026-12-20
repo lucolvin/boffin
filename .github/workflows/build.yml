@@ -54,11 +54,11 @@ jobs:
         if: matrix.test
         run: |
           mkdir -p target/release
-          cp "target/$TARGET/release/shai" target/release/shai
+          cp "target/$TARGET/release/boffin" target/release/boffin
           tests/cli.sh
           tests/install.sh
           tests/widget.sh
-      - run: ./package.sh "target/$TARGET/release/shai" "$TARGET" dist
+      - run: ./package.sh "target/$TARGET/release/boffin" "$TARGET" dist
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
