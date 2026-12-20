@@ -1,5 +1,6 @@
 mod agent;
 mod config;
+mod output;
 mod reply;
 mod ui;
 
@@ -44,7 +45,7 @@ fn main() -> ExitCode {
         },
         ["ask", first, ..] if !first.starts_with("--") => ask(&args[1..].join(" ")),
         ["doctor"] => match Config::load() {
-            Ok(config) if agent::doctor(&config) => ExitCode::SUCCESS,
+            Ok(config) if doctor(&config) => ExitCode::SUCCESS,
             Ok(_) => fail("no agent answered"),
             Err(e) => fail(&e),
         },
@@ -61,6 +62,18 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn doctor(config: &Config) -> bool {
+    let mut any = false;
+    agent::probe(config, |name, result| match result {
+        Ok(took) => {
+            any = true;
+            println!("ok    {name:<13} {:.1}s", took.as_secs_f32());
+        }
+        Err(why) => println!("fail  {name:<13} {why}"),
+    });
+    any
 }
 
 fn fail(message: &str) -> ExitCode {

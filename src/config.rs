@@ -75,11 +75,16 @@ impl Config {
                 Some(argv) if argv.is_empty() => {
                     return Err(format!("agent {name:?} has an empty `command`"));
                 }
-                None if !crate::agent::BUILT_IN.contains(&name.as_str()) => {
+                None if !crate::agent::is_built_in(name) => {
                     return Err(format!(
                         "agent {name:?} isn't built in ({}); give it a `command` under [agent.{name}]",
-                        crate::agent::BUILT_IN.join(", ")
+                        crate::agent::BUILT_IN.map(|(n, _)| n).join(", ")
                     ));
+                }
+                None if name == "ollama"
+                    && config.agent.get(name).is_none_or(|a| a.model.is_none()) =>
+                {
+                    return Err("ollama needs a `model` under [agent.ollama]".into());
                 }
                 _ => {}
             }

@@ -39,14 +39,26 @@ That check is a safety net and can miss things, so read commands before you run 
 
 ## Agents
 
-| Name | Runs | Can't change files because |
+| Name | | Can't change files because |
 | --- | --- | --- |
-| `claude` | Claude Code, Haiku | it gets no tools |
+| `claude` | Claude Code, with Haiku | it gets no tools |
 | `agy` | Antigravity CLI | plan mode, sandboxed |
 | `codex` | Codex CLI | read-only sandbox |
+| `gemini` | Gemini CLI | plan mode |
+| `copilot` | GitHub Copilot CLI | it only gets a tool to find files |
+| `cursor-agent` | Cursor CLI | ask mode |
+| `grok` | Grok Build | it only gets a tool to list directories |
+| `qwen` | Qwen Code | plan mode |
+| `droid` | Factory Droid | `droid exec` is read-only by default |
+| `ollama` | Ollama, with a local model | it's only a model |
 
-They're tried in that order. If one is missing, fails, hits its limit or takes too long, the next one
-is asked, and shai shows why. An agent that failed is tried last for the next five minutes.
+The first three are tested against the real CLIs. The others follow their documentation.
+
+If an agent is missing, fails, hits its limit or takes too long, the next one is asked, and shai
+shows why. An agent that failed is tried last for the next five minutes.
+
+OpenCode, Amp and others aren't built in, for lack of a dependable read-only mode when run from a
+script. You can still add them yourself, as below.
 
 ## Settings
 
@@ -66,13 +78,13 @@ Choose a model, or add any other CLI. `{prompt}` is replaced by the prompt; with
 goes to stdin:
 
 ```toml
-agents = ["claude", "agy", "codex", "local"]
+agents = ["claude", "agy", "codex", "mine"]
 
 [agent.claude]
 model = "sonnet"
 
-[agent.local]
-command = ["ollama", "run", "llama3.2"]
+[agent.mine]
+command = ["my-agent", "--read-only", "{prompt}"]
 ```
 
 A custom agent runs with whatever permissions its command gives it, so use its read-only mode.
