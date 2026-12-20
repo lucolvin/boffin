@@ -164,7 +164,7 @@ fn ask(question: &str) -> ExitCode {
                 eprintln!("{risk}{}", answer.reply.note);
             }
             if !answer.reply.command.is_empty() {
-                print(&format!("{}\n", answer.reply.command));
+                return print(&format!("{}\n", answer.reply.command));
             }
             ExitCode::SUCCESS
         }
